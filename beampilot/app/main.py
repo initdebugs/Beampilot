@@ -1,13 +1,11 @@
 """BeamPilot companion application entry point.
 
-Phase 0 wiring:
-- PyQt6 GUI on the main thread (Qt requires this)
-- WebSocket server on its own asyncio loop in a daemon thread
-- Heartbeat state updated by the WebSocket sender at 1 Hz
-
-The Qt loop owns the process lifetime. When the user closes the window,
-qt_app.exec() returns, the WebSocket server is signalled to stop, and the
-daemon thread is reaped.
+Phase 1 orchestration:
+- PyQt6 GUI on the main thread.
+- WebSocket server on its own asyncio loop in a daemon thread.
+- SensorLoop spawned per-connection.
+- BeamPilotConnection + Lidar managed on a Qt worker thread (so the GUI
+  stays responsive while bng.open() runs).
 """
 
 from __future__ import annotations
@@ -18,14 +16,103 @@ import signal
 import sys
 import threading
 
+from PyQt6.QtCore import QObject, QThread, pyqtSignal
 from PyQt6.QtWidgets import QApplication
 
 from beampilot.app.window import BeamPilotWindow
+from beampilot.core.connection import BeamPilotConnection
+from beampilot.core.sensor_loop import SensorLoop
 from beampilot.core.state import BeamPilotState
 from beampilot.core.websocket_srv import WebSocketServer
 
 logger = logging.getLogger(__name__)
 
+
+# ---------- Connection worker ----------
+
+class ConnectionWorker(QObject):
+    """Performs the blocking BeamNGpy connect / attach steps off the Qt main thread."""
+
+    finished = pyqtSignal(object, object, object)  # (conn, vehicle, lidar) or (None, None, None) on failure
+    failed = pyqtSignal(str)
+
+    def run(self) -> None:
+        try:
+            conn = BeamPilotConnection()
+            conn.connect()
+            vehicle = conn.get_player_vehicle()
+            lidar = conn.attach_lidar(vehicle)
+            self.finished.emit(conn, vehicle, lidar)
+        except Exception as e:
+            logger.exception("ConnectionWorker failed")
+            self.failed.emit(str(e))
+
+
+# ---------- Orchestrator ----------
+
+class Orchestrator(QObject):
+    """Owns the connection / loop / state lifecycle. Long-lived; one instance per app."""
+
+    def __init__(self, state: BeamPilotState, window: BeamPilotWindow) -> None:
+        super().__init__()
+        self.state = state
+        self.window = window
+        self.connection: BeamPilotConnection | None = None
+        self.sensor_loop: SensorLoop | None = None
+        self._worker_thread: QThread | None = None
+        self._worker: ConnectionWorker | None = None
+
+        window.connectRequested.connect(self.handle_connect)
+        window.disconnectRequested.connect(self.handle_disconnect)
+
+    def handle_connect(self) -> None:
+        if self.connection is not None:
+            return
+        self.state.update(system_status="CONNECTING", last_error="")
+
+        self._worker_thread = QThread()
+        self._worker = ConnectionWorker()
+        self._worker.moveToThread(self._worker_thread)
+        self._worker_thread.started.connect(self._worker.run)
+        self._worker.finished.connect(self._on_connection_ready)
+        self._worker.failed.connect(self._on_connection_failed)
+        self._worker.finished.connect(self._worker_thread.quit)
+        self._worker.failed.connect(self._worker_thread.quit)
+        self._worker_thread.start()
+
+    def _on_connection_ready(self, conn, vehicle, lidar) -> None:
+        self.connection = conn
+        self.sensor_loop = SensorLoop(vehicle, lidar, self.state)
+        self.sensor_loop.start()
+
+    def _on_connection_failed(self, error_msg: str) -> None:
+        self.state.update(system_status="ERROR", last_error=error_msg)
+
+    def handle_disconnect(self) -> None:
+        if self.sensor_loop is not None:
+            self.sensor_loop.stop()
+            self.sensor_loop = None
+        if self.connection is not None:
+            self.connection.close()
+            self.connection = None
+        self.state.update(system_status="IDLE", last_error="")
+
+    def shutdown(self) -> None:
+        if self.sensor_loop is not None:
+            self.sensor_loop.stop()
+        if self.connection is not None:
+            self.connection.close()
+
+    def handle_ws_control(self, msg: dict) -> None:
+        """Inbound WS control message — forward to the same lifecycle."""
+        t = msg.get("type")
+        if t == "connect":
+            self.handle_connect()
+        elif t == "disconnect":
+            self.handle_disconnect()
+
+
+# ---------- App entry ----------
 
 def _run_websocket_server(server: WebSocketServer) -> None:
     loop = asyncio.new_event_loop()
@@ -45,27 +132,25 @@ def main() -> int:
     )
 
     state = BeamPilotState()
-    server = WebSocketServer(state)
 
+    qt_app = QApplication(sys.argv)
+    signal.signal(signal.SIGINT, lambda *_: qt_app.quit())
+
+    window = BeamPilotWindow(state)
+    orchestrator = Orchestrator(state, window)
+
+    server = WebSocketServer(state, on_control=orchestrator.handle_ws_control)
     ws_thread = threading.Thread(
-        target=_run_websocket_server,
-        args=(server,),
-        name="websocket",
-        daemon=True,
+        target=_run_websocket_server, args=(server,), name="websocket", daemon=True,
     )
     ws_thread.start()
 
-    qt_app = QApplication(sys.argv)
-
-    # Let Ctrl+C in the launching terminal close the window cleanly.
-    signal.signal(signal.SIGINT, lambda *_: qt_app.quit())
-
-    window = BeamPilotWindow()
     window.show()
 
     try:
         exit_code = qt_app.exec()
     finally:
+        orchestrator.shutdown()
         server.stop()
         ws_thread.join(timeout=2.0)
 
