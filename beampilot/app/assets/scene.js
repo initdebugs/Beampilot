@@ -1,10 +1,10 @@
 // BeamPilot Three.js scene — Phase 1
 // FSD-blue point cloud + chamfered ego box + faint ground grid.
-// Ego frame: +Y forward, +X right, +Z up. Camera at (0,-18,12) looks toward +Y.
+// Ego frame: +Y forward, +X right, +Z up. Camera sits low and behind ego.
 
 import * as THREE from './vendor/three.module.js';
 
-const MAX_POINTS = 60000;
+const MAX_POINTS = 200000;
 const MAX_RANGE = 100.0;
 const SCENE_BG = 0x08080d;
 
@@ -108,11 +108,11 @@ export function init(canvas) {
 
   scene = new THREE.Scene();
 
-  // Z-up world; camera up = +Z.
+  // Z-up world; camera up = +Z. Low chase-cam angle.
   camera = new THREE.PerspectiveCamera(55, canvas.clientWidth / canvas.clientHeight, 0.1, 300);
   camera.up.set(0, 0, 1);
-  camera.position.set(0, -18, 12);
-  camera.lookAt(0, 5, 0);
+  camera.position.set(0, -20, 6);
+  camera.lookAt(0, 8, 1.5);
 
   // Lights
   const ambient = new THREE.AmbientLight(0xffffff, 0.4);

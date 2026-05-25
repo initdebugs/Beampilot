@@ -18,12 +18,12 @@ import numpy as np
 
 # ---- Configuration (tunable) ----
 
-LIDAR_DOWNSAMPLE_STRIDE = 4
+LIDAR_DOWNSAMPLE_STRIDE = 1     # 1 = keep all points (was 4 in initial Phase 1)
 LIDAR_MAX_RANGE_M = 100.0
 LIDAR_VERTICAL_RESOLUTION = 64
 LIDAR_VERTICAL_ANGLE_DEG = 26.9
 LIDAR_FREQUENCY_HZ = 20
-LIDAR_DENSITY = 100
+LIDAR_DENSITY = 200             # raised from 100 default for richer horizontal detail
 LIDAR_POS_VEHICLE_FRAME = (0.0, 0.0, 1.8)
 LIDAR_DIR_VEHICLE_FRAME = (0.0, 1.0, 0.0)
 LIDAR_UP_VEHICLE_FRAME = (0.0, 0.0, 1.0)
