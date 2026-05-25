@@ -1,7 +1,9 @@
 """WebSocket bridge between the Python backend and the Three.js GUI.
 
-Phase 0: 1 Hz heartbeat broadcasting BeamPilotState snapshots. Later phases
-push state at 20 Hz including ego pose, sensor frames, route geometry, etc.
+Phase 1 broadcasts BeamPilotState snapshots at 10 Hz. When system_status is
+not "STREAMING", the LiDAR fields are stripped from the payload. Inbound
+control messages ({type:"connect"|"disconnect"}) are routed to an optional
+callback registered by the orchestrator.
 """
 
 from __future__ import annotations
@@ -9,7 +11,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from typing import Optional
+from typing import Any, Callable, Optional
 
 import websockets
 
@@ -19,7 +21,18 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_HOST = "localhost"
 DEFAULT_PORT = 8765
-HEARTBEAT_INTERVAL_S = 1.0
+DEFAULT_INTERVAL_S = 0.1   # 10 Hz
+
+ControlCallback = Callable[[dict], None]
+
+LIDAR_FIELDS = ("lidar_cloud_b64", "lidar_count", "lidar_ts")
+
+
+def _filter_payload(snap: dict[str, Any]) -> dict[str, Any]:
+    """Strip lidar_* fields when not streaming, to save bandwidth and signal scene-clear."""
+    if snap.get("system_status") == "STREAMING":
+        return snap
+    return {k: v for k, v in snap.items() if k not in LIDAR_FIELDS}
 
 
 class WebSocketServer:
@@ -28,12 +41,14 @@ class WebSocketServer:
         state: BeamPilotState,
         host: str = DEFAULT_HOST,
         port: int = DEFAULT_PORT,
-        interval_s: float = HEARTBEAT_INTERVAL_S,
+        interval_s: float = DEFAULT_INTERVAL_S,
+        on_control: Optional[ControlCallback] = None,
     ) -> None:
         self.state = state
         self.host = host
         self.port = port
         self.interval_s = interval_s
+        self.on_control = on_control
         self._loop: Optional[asyncio.AbstractEventLoop] = None
         self._stop: Optional[asyncio.Event] = None
 
@@ -59,7 +74,7 @@ class WebSocketServer:
         try:
             while True:
                 self.state.update(tick=self.state.snapshot()["tick"] + 1)
-                payload = {"type": "state", **self.state.snapshot()}
+                payload = {"type": "state", **_filter_payload(self.state.snapshot())}
                 await ws.send(json.dumps(payload))
                 await asyncio.sleep(self.interval_s)
         except websockets.ConnectionClosed:
@@ -73,8 +88,12 @@ class WebSocketServer:
                 except json.JSONDecodeError:
                     logger.warning("Bad JSON from GUI: %r", raw)
                     continue
-                # Phase 0: log only. Phase 7 will route engage/disengage etc.
                 logger.info("Control message: %s", msg)
+                if self.on_control is not None:
+                    try:
+                        self.on_control(msg)
+                    except Exception:
+                        logger.exception("on_control callback raised")
         except websockets.ConnectionClosed:
             return
 
@@ -87,7 +106,6 @@ class WebSocketServer:
         logger.info("WebSocket server stopped.")
 
     def stop(self) -> None:
-        """Thread-safe stop signal. Safe to call from the Qt thread."""
         if self._loop is None or self._stop is None:
             return
         self._loop.call_soon_threadsafe(self._stop.set)
