@@ -37,7 +37,8 @@ def subdivide_road(nodes: List[Dict[str, Any]], lanes_left: int, lanes_right: in
         result.append({
             "points": points.tolist(),
             "color": color,
-            "type": line_type
+            "type": line_type,
+            "width": 0.15
         })
             
     return result
