@@ -47,7 +47,7 @@ where = ["."]
 include = ["beampilot*"]
 
 [tool.setuptools.package-data]
-"beampilot.app" = ["assets/*.html", "assets/*.js", "assets/*.css"]
+"beampilot.app" = ["assets/*.html", "assets/*.js", "assets/*.css", "assets/vendor/*.js"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
