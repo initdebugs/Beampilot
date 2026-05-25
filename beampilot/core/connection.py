@@ -46,25 +46,31 @@ class BeamPilotConnection:
         logger.info("Connected.")
 
     def get_player_vehicle(self) -> Vehicle:
-        """Return the player-controlled Vehicle.
+        """Return the vehicle the player is currently driving.
 
-        BeamNGpy doesn't directly expose 'which one is the player driving';
-        for Phase 1 we return the first vehicle in the scene and assume
-        the player just spawned one.
+        Works in both freeroam and loaded scenarios. The earlier
+        `bng.scenario.get_current()` path raises `BNGValueError: No scenario
+        loaded.` in freeroam — `bng.vehicles.*` is the freeroam-safe namespace.
 
-        Uses `bng.scenario.get_current()` to materialise the active scenario,
-        then reads its `vehicles` dict. (There is no `get_current_vehicles`
-        method on `ScenarioApi` in BeamNGpy 1.35.1 — `get_vehicle(vid)` is
-        single-lookup only.)
+        Two-step lookup:
+          1. ``bng.vehicles.get_player_vehicle_id()`` → ``{"id": int, "vid": str}``
+          2. ``bng.vehicles.get_current()`` → ``Dict[str, Vehicle]``
         """
-        scenario = self.bng.scenario.get_current(connect=True)
-        if not scenario.vehicles:
+        player_info = self.bng.vehicles.get_player_vehicle_id()
+        if not player_info or "vid" not in player_info:
             raise RuntimeError(
-                "No vehicle found in the scene. Spawn one in BeamNG.tech first."
+                "No player vehicle found. Spawn a vehicle in BeamNG.tech first."
             )
-        vid, vehicle = next(iter(scenario.vehicles.items()))
-        logger.info("Using vehicle %r as ego (Phase 1 heuristic: first in scene).", vid)
-        return vehicle
+        vid = player_info["vid"]
+
+        vehicles = self.bng.vehicles.get_current()
+        if vid not in vehicles:
+            raise RuntimeError(
+                f"Player vehicle {vid!r} not in connected vehicles dict "
+                f"(available: {list(vehicles)}). This is unexpected — try respawning."
+            )
+        logger.info("Using player vehicle %r as ego.", vid)
+        return vehicles[vid]
 
     def attach_lidar(self, vehicle: Vehicle) -> Lidar:
         """Attach a 360° LiDAR to the given vehicle and return the sensor handle."""
