@@ -23,7 +23,7 @@ LIDAR_MAX_RANGE_M = 150.0       # raised from 100 — must match scene.js MAX_RA
 LIDAR_VERTICAL_RESOLUTION = 64
 LIDAR_VERTICAL_ANGLE_DEG = 26.9
 LIDAR_FREQUENCY_HZ = 20         # in-sim sample rate; 20 is BeamNGpy's recommended ceiling for 360° mode
-LIDAR_DENSITY = 500             # raised from 200 — richer horizontal detail per layer
+LIDAR_DENSITY = 20              # BeamNGpy semantics: 1=very dense, 100=sparse. Lower => more points.
 LIDAR_POLL_INTERVAL_S = 0.05    # 20 Hz BeamNGpy read cadence (matches frequency)
 LIDAR_POS_VEHICLE_FRAME = (0.0, 0.0, 1.8)
 LIDAR_DIR_VEHICLE_FRAME = (0.0, 1.0, 0.0)
