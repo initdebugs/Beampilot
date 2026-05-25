@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <title>BeamPilot Visualiser</title>
+    <style>
+        :root { color-scheme: dark; }
+        html, body {
+            margin: 0; padding: 0; height: 100%; width: 100%;
+            background: #0d0d14; color: #ccd;
+            font-family: ui-monospace, "JetBrains Mono", Consolas, monospace;
+            overflow: hidden;
+        }
+        #scene {
+            position: absolute; inset: 0;
+            display: grid; place-items: center;
+            background: radial-gradient(ellipse at center, #1a1a26 0%, #0d0d14 70%);
+        }
+        #scene-placeholder {
+            text-align: center; opacity: 0.5;
+        }
+        #scene-placeholder .glyph {
+            font-size: 64px; opacity: 0.5; margin-bottom: 12px;
+        }
+        #scene-placeholder .label {
+            font-size: 11px; letter-spacing: 2px; text-transform: uppercase;
+        }
+
+        #hud {
+            position: absolute; top: 16px; left: 16px;
+            padding: 10px 14px;
+            background: rgba(10, 10, 18, 0.7);
+            border: 1px solid rgba(255,255,255,0.05);
+            border-radius: 8px;
+            font-size: 12px; line-height: 1.5;
+            backdrop-filter: blur(8px);
+            min-width: 240px;
+        }
+        #hud .row { display: flex; justify-content: space-between; gap: 16px; }
+        #hud .key { color: #888; }
+        #hud .val { color: #ccd; font-variant-numeric: tabular-nums; }
+        #status.disconnected { color: #f66; }
+        #status.connected    { color: #6cf; }
+
+        #log {
+            margin-top: 8px;
+            padding-top: 8px;
+            border-top: 1px solid rgba(255,255,255,0.08);
+            max-height: 160px; overflow-y: auto;
+            font-size: 10px; opacity: 0.55;
+            line-height: 1.4;
+        }
+        #log div { white-space: nowrap; }
+    </style>
+</head>
+<body>
+    <div id="scene">
+        <div id="scene-placeholder">
+            <div class="glyph">◇</div>
+            <div class="label">Phase 1 — LiDAR Scene</div>
+        </div>
+    </div>
+
+    <div id="hud">
+        <div class="row"><span class="key">status</span><span id="status" class="val disconnected">disconnected</span></div>
+        <div class="row"><span class="key">tick</span><span id="tick" class="val">—</span></div>
+        <div class="row"><span class="key">uptime</span><span id="uptime" class="val">—</span></div>
+        <div id="log"></div>
+    </div>
+
+    <script src="vis.js"></script>
+</body>
+</html>

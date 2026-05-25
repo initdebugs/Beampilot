@@ -1,0 +1,56 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "beampilot"
+version = "0.1.0"
+description = "Self-driving system and real-time perception visualisation for BeamNG.tech"
+readme = "beampilot_project.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Lesley Natrop", email = "lesleynatrop@gmail.com" }]
+keywords = ["beamng", "self-driving", "autonomous", "visualisation", "simulation"]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Intended Audience :: Developers",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3.11",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = [
+    "beamngpy==1.35.1",
+    # PyQt6 and PyQt6-WebEngine Qt6 runtimes must match — pin both to 6.11.x.
+    "PyQt6>=6.11,<6.12",
+    "PyQt6-WebEngine>=6.11,<6.12",
+    "websockets>=13.0",
+    "numpy>=1.26",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.23",
+]
+perception = [
+    "opencv-python>=4.9",
+    "ultralytics>=8.2",
+    "onnxruntime-gpu>=1.18",
+    "open3d>=0.18",
+]
+
+[project.scripts]
+beampilot = "beampilot.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["beampilot*"]
+
+[tool.setuptools.package-data]
+"beampilot.app" = ["assets/*.html", "assets/*.js", "assets/*.css"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
