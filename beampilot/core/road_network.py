@@ -30,12 +30,12 @@ def subdivide_road(nodes: List[Dict[str, Any]], lanes_left: int, lanes_right: in
         line_type = "edge" if (i == 0 or i == total_lanes) else "divider"
         
         # Determine color
-        color = "white"
+        color = "#ffffff"
         if l_count > 0 and r_count > 0 and i == l_count:
-            color = "yellow"
+            color = "#ffff00"
             
         result.append({
-            "points": points,
+            "points": points.tolist(),
             "color": color,
             "type": line_type
         })
@@ -61,3 +61,26 @@ class LaneGraph:
                 "l_count": l_count if l_count is not None else 1,
                 "r_count": r_count if r_count is not None else 1
             }
+
+    def get_nearby_polylines(self, ego_pos: np.ndarray, radius: float = 200.0) -> List[Dict[str, Any]]:
+        """Return lines belonging to roads whose first node is within radius of ego_pos."""
+        nearby = []
+        ego_pos_2d = np.array(ego_pos[:2], dtype=np.float32)
+        
+        for road_id, data in self.roads.items():
+            lines = data["lines"]
+            if not lines:
+                continue
+            
+            # Use the first point of the first line as a representative for the road's location
+            first_line_points = np.array(lines[0]["points"], dtype=np.float32)
+            if len(first_line_points) == 0:
+                continue
+                
+            road_start_2d = first_line_points[0][:2]
+            dist = np.linalg.norm(road_start_2d - ego_pos_2d)
+            
+            if dist < radius:
+                nearby.extend(lines)
+                
+        return nearby

@@ -33,7 +33,7 @@ logger = logging.getLogger(__name__)
 class ConnectionWorker(QObject):
     """Performs the blocking BeamNGpy connect / attach steps off the Qt main thread."""
 
-    finished = pyqtSignal(object, object, object)  # (conn, vehicle, lidar) or (None, None, None) on failure
+    finished = pyqtSignal(object, object, object, dict)  # (conn, vehicle, lidar, roads) or (None, None, None, None) on failure
     failed = pyqtSignal(str)
 
     def run(self) -> None:
@@ -42,7 +42,8 @@ class ConnectionWorker(QObject):
             conn.connect()
             vehicle = conn.get_player_vehicle()
             lidar = conn.attach_lidar(vehicle)
-            self.finished.emit(conn, vehicle, lidar)
+            roads = conn.get_roads()
+            self.finished.emit(conn, vehicle, lidar, roads)
         except Exception as e:
             logger.exception("ConnectionWorker failed")
             self.failed.emit(str(e))
@@ -98,7 +99,7 @@ class Orchestrator(QObject):
         self._worker.failed.connect(self._worker_thread.quit)
         self._worker_thread.start()
 
-    def _on_connection_ready(self, conn, vehicle, lidar) -> None:
+    def _on_connection_ready(self, conn, vehicle, lidar, roads) -> None:
         # If the user cancelled while the worker was still running, drop the
         # newly-opened connection instead of starting the sensor loop.
         if self._cancelled:
@@ -109,6 +110,7 @@ class Orchestrator(QObject):
             return
         self.connection = conn
         self.sensor_loop = SensorLoop(vehicle, lidar, self.state)
+        self.sensor_loop.update_road_network(roads)
         self.sensor_loop.start()
 
     def _on_connection_failed(self, error_msg: str) -> None:

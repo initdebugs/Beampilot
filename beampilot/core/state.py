@@ -34,6 +34,9 @@ class BeamPilotState:
     lidar_count: int = 0
     lidar_ts: float = 0.0
 
+    # --- Phase 3: Road Geometry ---
+    route_lane_polylines: list = field(default_factory=list)
+
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False, compare=False)
 
     def update(self, **kwargs: Any) -> None:

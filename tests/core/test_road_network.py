@@ -22,7 +22,7 @@ def test_subdivide_road_one_way():
     assert len(result) == 3
     # All dividers should be white (no center divider in one-way)
     for line in result:
-        assert line["color"] == "white"
+        assert line["color"] == "#ffffff"
     
     # Check types
     assert result[0]["type"] == "edge"
@@ -35,13 +35,13 @@ def test_subdivide_road_center_divider():
     result = subdivide_road(nodes, 1, 1)
     
     # Center divider at index 1 should be yellow
-    assert result[1]["color"] == "yellow"
+    assert result[1]["color"] == "#ffff00"
     assert result[1]["type"] == "divider"
     
     # Edges should be white
-    assert result[0]["color"] == "white"
+    assert result[0]["color"] == "#ffffff"
     assert result[0]["type"] == "edge"
-    assert result[2]["color"] == "white"
+    assert result[2]["color"] == "#ffffff"
     assert result[2]["type"] == "edge"
 
 def test_subdivide_road_defaults():
@@ -49,7 +49,7 @@ def test_subdivide_road_defaults():
     # Both None -> 1+1
     result = subdivide_road(nodes, None, None)
     assert len(result) == 3
-    assert result[1]["color"] == "yellow"
+    assert result[1]["color"] == "#ffff00"
 
 def test_subdivide_road_single_lane_legacy():
     # Keep original test but adapt to new return structure

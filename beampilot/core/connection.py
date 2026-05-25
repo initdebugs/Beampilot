@@ -85,6 +85,13 @@ class BeamPilotConnection:
         logger.info("Using player vehicle %r as ego.", vid)
         return vehicle
 
+    def get_roads(self) -> dict:
+        """Fetch all roads from the current level."""
+        logger.info("Fetching road network...")
+        roads = self.bng.get_roads()
+        logger.info("Fetched %d roads.", len(roads))
+        return roads
+
     def attach_lidar(self, vehicle: Vehicle) -> Lidar:
         """Attach a 360° LiDAR to the given vehicle and return the sensor handle."""
         if self._lidar is not None:

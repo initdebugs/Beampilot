@@ -15,6 +15,7 @@ from typing import Any, Optional
 
 import numpy as np
 
+from beampilot.core.road_network import LaneGraph
 from beampilot.core.sensors import (
     LIDAR_DOWNSAMPLE_STRIDE,
     downsample,
@@ -50,6 +51,7 @@ class SensorLoop:
         self.state = state
         self.interval_s = interval_s
         self.downsample_stride = downsample_stride
+        self.lane_graph: Optional[LaneGraph] = None
         self._thread: Optional[threading.Thread] = None
         self._stop_event = threading.Event()
 
@@ -73,6 +75,20 @@ class SensorLoop:
     def is_alive(self) -> bool:
         return self._thread is not None and self._thread.is_alive()
 
+    def update_road_network(self, bng_roads: dict[str, Any]) -> None:
+        """Update the internal LaneGraph from BeamNG road data."""
+        self.lane_graph = LaneGraph()
+        self.lane_graph.build(bng_roads)
+        logger.info("Road network updated with %d roads", len(self.lane_graph.roads))
+
+    def _update_nearby_roads(self, ego_pos: tuple[float, float, float]) -> None:
+        """Filter roads within 200m and update state."""
+        if self.lane_graph is None:
+            return
+
+        nearby_polylines = self.lane_graph.get_nearby_polylines(ego_pos, radius=200.0)
+        self.state.update(route_lane_polylines=nearby_polylines)
+
     def _run(self) -> None:
         logger.info("sensor_loop starting (interval=%.3fs)", self.interval_s)
         try:
@@ -94,6 +110,7 @@ class SensorLoop:
         self.vehicle.poll_sensors()
         veh_state = self.vehicle.state
         ego_pos = tuple(float(v) for v in veh_state["pos"])
+        self._update_nearby_roads(ego_pos)
         ego_dir = veh_state["dir"]
         ego_vel = veh_state["vel"]
         ego_heading = math.atan2(float(ego_dir[1]), float(ego_dir[0]))

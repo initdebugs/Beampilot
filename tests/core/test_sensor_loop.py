@@ -6,6 +6,7 @@ import pytest
 
 from beampilot.core.sensor_loop import SensorLoop
 from beampilot.core.state import BeamPilotState
+from beampilot.core.road_network import LaneGraph
 
 
 class FakeVehicle:
@@ -77,7 +78,7 @@ def test_sensor_loop_writes_ego_pose_to_state():
     finally:
         loop.stop()
 
-    snap = state.snapshot()
+    snap = snap = state.snapshot()
     assert snap["ego_pos"] == (10.0, 20.0, 0.5)
     assert snap["ego_heading"] == pytest.approx(math.pi / 2, abs=1e-5)
     assert snap["ego_speed_ms"] == pytest.approx(5.0, abs=1e-5)
@@ -116,3 +117,51 @@ def test_sensor_loop_status_idle_after_stop():
     _wait_for(lambda: state.snapshot()["lidar_count"] > 0)
     loop.stop()
     assert state.snapshot()["system_status"] == "IDLE"
+
+
+def test_sensor_loop_filters_nearby_roads():
+    state = BeamPilotState()
+    # Mock road network: one road far away (1000m), one road nearby (50m)
+    # road_nearby: simple line from (0,0,0) to (100,0,0)
+    # road_far: simple line from (1000,0,0) to (1100,0,0)
+    road_network = {
+        "road_nearby": {
+            "edges": [
+                {"left": [0, -5, 0], "right": [0, 5, 0]},
+                {"left": [100, -5, 0], "right": [100, 5, 0]}
+            ],
+            "lanesLeft": 1,
+            "lanesRight": 1
+        },
+        "road_far": {
+            "edges": [
+                {"left": [1000, -5, 0], "right": [1000, 5, 0]},
+                {"left": [1100, -5, 0], "right": [1100, 5, 0]}
+            ],
+            "lanesLeft": 1,
+            "lanesRight": 1
+        }
+    }
+    
+    veh = FakeVehicle(pos=(0, 0, 0))
+    loop = SensorLoop(veh, FakeLidar(), state, interval_s=0.01)
+    # If update_road_network is not yet implemented, this will fail with AttributeError
+    loop.update_road_network(road_network)
+    
+    loop.start()
+    try:
+        # Wait for a few ticks to ensure _update_nearby_roads runs
+        assert _wait_for(lambda: len(state.snapshot()["route_lane_polylines"]) > 0, timeout=1.0)
+        snap = state.snapshot()
+        polylines = snap["route_lane_polylines"]
+        
+        # We expect only the nearby road to be present. 
+        # road_nearby should have 3 lines (1 edge, 1 divider, 1 edge)
+        assert len(polylines) == 3
+        
+        # Verify no far road points are present
+        for line in polylines:
+            for p in line["points"]:
+                assert p[0] < 200
+    finally:
+        loop.stop()

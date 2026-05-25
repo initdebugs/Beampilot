@@ -13,7 +13,8 @@ def test_default_state_has_phase1_fields():
     assert snap["system_status"] == "IDLE"  # Phase 1 default (was "DISENGAGED" in Phase 0)
     # Phase 1 additions
     for key in ("ego_pos", "ego_heading", "ego_speed_ms",
-                "lidar_cloud_b64", "lidar_count", "lidar_ts"):
+                "lidar_cloud_b64", "lidar_count", "lidar_ts",
+                "route_lane_polylines"):
         assert key in snap, f"missing field: {key}"
 
 
