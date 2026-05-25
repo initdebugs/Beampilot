@@ -63,20 +63,13 @@ class LaneGraph:
                 "r_count": r_count if r_count is not None else 1
             }
 
-    def get_nearby_polylines(self, ego_pos: np.ndarray, radius: float = 200.0) -> List[Dict[str, Any]]:
-        """Return lines belonging to roads whose first node is within radius of ego_pos.
-        
-        This is a fast approximation for road filtering.
-        """
+    def _fetch_lines_in_radius(self, ego_pos_2d: np.ndarray, radius: float) -> List[Dict[str, Any]]:
         nearby = []
-        ego_pos_2d = np.array(ego_pos[:2], dtype=np.float32)
-        
         for road_id, data in self.roads.items():
             lines = data["lines"]
             if not lines or len(lines) == 0:
                 continue
             
-            # Use the first point of the first line as a representative for the road's location
             first_line_points = np.array(lines[0]["points"], dtype=np.float32)
             if first_line_points.size == 0:
                 continue
@@ -86,5 +79,21 @@ class LaneGraph:
             
             if dist < radius:
                 nearby.extend(lines)
+        return nearby
+
+    def get_nearby_polylines(self, ego_pos: np.ndarray, radius: float = 200.0) -> List[Dict[str, Any]]:
+        """Return lines belonging to roads whose first node is within radius of ego_pos.
+        
+        Implements dynamic radius throttling: if count at 200m > 500, reduces radius to 100m.
+        """
+        ego_pos_2d = np.array(ego_pos[:2], dtype=np.float32)
+        
+        # Initial search at 200m (or provided radius)
+        search_radius = radius
+        nearby = self._fetch_lines_in_radius(ego_pos_2d, search_radius)
+        
+        # Throttling logic
+        if search_radius >= 200.0 and len(nearby) > 500:
+            nearby = self._fetch_lines_in_radius(ego_pos_2d, 100.0)
                 
         return nearby
