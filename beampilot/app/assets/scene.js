@@ -195,6 +195,9 @@ function resize() {
   }
 }
 
+const _tempPos = new THREE.Vector3();
+const _up = new THREE.Vector3(0, 0, 1);
+
 function render() {
   // High-speed synchronization: transform laneGroup (World) to Ego frame.
   // Ego frame: +Y forward, +X right, +Z up.
@@ -202,9 +205,9 @@ function render() {
   const theta = Math.PI / 2.0 - currentEgoHeading;
   laneGroup.rotation.z = theta;
 
-  const pos = new THREE.Vector3(-currentEgoPos[0], -currentEgoPos[1], -currentEgoPos[2]);
-  pos.applyAxisAngle(new THREE.Vector3(0, 0, 1), theta);
-  laneGroup.position.copy(pos);
+  _tempPos.set(-currentEgoPos[0], -currentEgoPos[1], -currentEgoPos[2]);
+  _tempPos.applyAxisAngle(_up, theta);
+  laneGroup.position.copy(_tempPos);
 
   renderer.render(scene, camera);
 }
