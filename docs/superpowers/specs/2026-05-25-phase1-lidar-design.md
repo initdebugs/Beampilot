@@ -1,9 +1,35 @@
 # Phase 1 — 360° LiDAR View
 
 **Date:** 2026-05-25
-**Status:** Design approved, ready for implementation plan
+**Status:** ✅ Implemented and accepted. Tagged `phase-1`.
 **Builds on:** Phase 0 (PyQt6 window + WebSocket heartbeat) — already complete
 **Roadmap reference:** `beampilot_roadmap.md` § Phase 1
+
+## Corrections discovered during acceptance (2026-05-25)
+
+The implementation surfaced several facts the original design got wrong or omitted. These are now the source of truth — the older sections below have NOT been edited so the planning record remains intact, but if anything below contradicts this block, this block wins.
+
+1. **BeamNG.tech must be launched with `-nosteam -tcom -tport 64256`.** Without these args port 64256 stays closed and `bng.open()` fails with `BNGDisconnectedError`. `tools/launch_beamng.bat` does this; document any other launch path with this requirement.
+2. **Use `bng.vehicles.*`, not `bng.scenario.*`, for freeroam.** `bng.scenario.get_current()` raises `BNGValueError: No scenario loaded.` when BeamNG is in freeroam (which it always is when the player just spawns a car via the in-game UI). Freeroam-safe path:
+   - `bng.vehicles.get_player_vehicle_id()` → `{"id": int, "vid": str}`
+   - `bng.vehicles.get_current()` → `Dict[str, Vehicle]`
+   - Then look up the player's `vid` in the dict.
+3. **`bng.vehicles.get_current()` does NOT open the per-vehicle VLUA socket.** The returned `Vehicle` object has scene-graph attributes populated but `vehicle.poll_sensors()` will raise `BNGError: Not connected to the vehicle!`. Always call `vehicle.connect(bng)` (after checking `is_connected()`) before passing the Vehicle to anything that polls.
+4. **`BeamNGpy(..., quit_on_close=False)` is mandatory for companion-tool use.** Without it, `bng.close()` sends a `quit_beamng` RPC and terminates the game even when we launched with `launch=False`. `quit_on_close` is independent of `launch=True/False`.
+5. **`density` semantic is inverted from intuition.** BeamNGpy's docstring: `1 = very dense, 100 = sparse`. Lower number → more points per layer. The values landed at **`density=20`** (5× denser than the BeamNGpy default of 100, ~114k points/frame in West Coast USA city scenes).
+6. **Final tunable values that produced the accepted result:**
+   - `LIDAR_DOWNSAMPLE_STRIDE = 1` (keep every point)
+   - `LIDAR_MAX_RANGE_M = 150.0` (must match `MAX_RANGE` in `scene.js` shader)
+   - `LIDAR_DENSITY = 20`
+   - `LIDAR_FREQUENCY_HZ = 20` (sim sample rate ceiling for 360° mode)
+   - `LIDAR_POLL_INTERVAL_S = 0.05` (20 Hz target; effective end-to-end ~10 Hz with base64 encoding cost)
+   - `MAX_POINTS = 500_000` in `scene.js`
+   - Camera: `position=(0,-20,6)`, `lookAt=(0,8,1.5)` — Tesla-FSD chase angle
+7. **Important bug fixes folded in during the run:**
+   - `Orchestrator.handle_connect` now tears down a stale connection (when `sensor_loop` crashed with ERROR) before reconnecting, so RETRY works.
+   - `Orchestrator` tracks a `_cancelled` flag so clicking Disconnect during CONNECTING doesn't allow a late-arriving worker result to force STREAMING.
+
+---
 
 ---
 

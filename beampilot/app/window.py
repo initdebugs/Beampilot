@@ -28,7 +28,7 @@ QLabel#phase  { color: #6cf; font-size: 11px; letter-spacing: 1px; }
 QLabel#statusLabel  { font-size: 11px; color: #666; letter-spacing: 1px; }
 QLabel#status { font-size: 16px; font-weight: 600; }
 QLabel.stat-key { color: #666; font-size: 11px; }
-QLabel.stat-val { color: #ccd; font-size: 12px; font-variant-numeric: tabular-nums; }
+QLabel.stat-val { color: #ccd; font-size: 12px; font-family: "Consolas", "JetBrains Mono", monospace; }
 QPushButton#primary {
     background-color: #2b6cb0; color: white; border: none;
     padding: 10px; font-size: 13px; font-weight: 600;
@@ -143,7 +143,7 @@ class BeamPilotWindow(QMainWindow):
         key_label.setProperty("class", "stat-key")
         key_label.setStyleSheet("color:#666;font-size:11px;")
         val_label = QLabel("—")
-        val_label.setStyleSheet("color:#ccd;font-size:12px;font-variant-numeric:tabular-nums;")
+        val_label.setStyleSheet('color:#ccd;font-size:12px;font-family:"Consolas","JetBrains Mono",monospace;')
         row_layout.addWidget(key_label)
         row_layout.addStretch()
         row_layout.addWidget(val_label)
