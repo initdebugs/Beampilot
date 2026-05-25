@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_HOST = "localhost"
 DEFAULT_PORT = 8765
-DEFAULT_INTERVAL_S = 0.1   # 10 Hz
+DEFAULT_INTERVAL_S = 0.05  # 20 Hz
 
 ControlCallback = Callable[[dict], None]
 

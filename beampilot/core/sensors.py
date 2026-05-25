@@ -18,12 +18,13 @@ import numpy as np
 
 # ---- Configuration (tunable) ----
 
-LIDAR_DOWNSAMPLE_STRIDE = 1     # 1 = keep all points (was 4 in initial Phase 1)
-LIDAR_MAX_RANGE_M = 100.0
+LIDAR_DOWNSAMPLE_STRIDE = 1     # 1 = keep all points
+LIDAR_MAX_RANGE_M = 150.0       # raised from 100 — must match scene.js MAX_RANGE shader uniform
 LIDAR_VERTICAL_RESOLUTION = 64
 LIDAR_VERTICAL_ANGLE_DEG = 26.9
-LIDAR_FREQUENCY_HZ = 20
-LIDAR_DENSITY = 200             # raised from 100 default for richer horizontal detail
+LIDAR_FREQUENCY_HZ = 20         # in-sim sample rate; 20 is BeamNGpy's recommended ceiling for 360° mode
+LIDAR_DENSITY = 500             # raised from 200 — richer horizontal detail per layer
+LIDAR_POLL_INTERVAL_S = 0.05    # 20 Hz BeamNGpy read cadence (matches frequency)
 LIDAR_POS_VEHICLE_FRAME = (0.0, 0.0, 1.8)
 LIDAR_DIR_VEHICLE_FRAME = (0.0, 1.0, 0.0)
 LIDAR_UP_VEHICLE_FRAME = (0.0, 0.0, 1.0)
@@ -38,7 +39,7 @@ def build_lidar_kwargs() -> Dict[str, Any]:
     keeping the kwargs in one place makes them easy to tune from one location.
     """
     return dict(
-        requested_update_time=0.1,
+        requested_update_time=LIDAR_POLL_INTERVAL_S,
         is_using_shared_memory=True,
         is_streaming=True,
         is_360_mode=True,

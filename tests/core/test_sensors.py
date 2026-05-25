@@ -127,7 +127,7 @@ def test_build_lidar_kwargs_has_critical_360_mode_keys():
     assert kwargs["is_streaming"] is True
     assert kwargs["horizontal_angle"] == 360
     assert kwargs["vertical_resolution"] == 64
-    assert kwargs["max_distance"] == 100.0
+    assert kwargs["max_distance"] == 150.0
     assert kwargs["frequency"] == 20
 
 

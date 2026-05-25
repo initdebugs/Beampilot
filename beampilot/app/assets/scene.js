@@ -4,8 +4,8 @@
 
 import * as THREE from './vendor/three.module.js';
 
-const MAX_POINTS = 200000;
-const MAX_RANGE = 100.0;
+const MAX_POINTS = 500000;
+const MAX_RANGE = 150.0;   // must match LIDAR_MAX_RANGE_M in beampilot/core/sensors.py
 const SCENE_BG = 0x08080d;
 
 let renderer, scene, camera, egoMesh, cloud, cloudGeo, cloudPositions;

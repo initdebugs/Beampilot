@@ -25,7 +25,7 @@ from beampilot.core.state import BeamPilotState
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_INTERVAL_S = 0.1   # 10 Hz
+DEFAULT_INTERVAL_S = 0.05  # 20 Hz
 
 
 class SensorLoop:
