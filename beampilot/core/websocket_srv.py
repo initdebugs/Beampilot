@@ -1,6 +1,6 @@
 """WebSocket bridge between the Python backend and the Three.js GUI.
 
-Phase 1 broadcasts BeamPilotState snapshots at 10 Hz. When system_status is
+Phase 3 broadcasts BeamPilotState snapshots at 20 Hz. When system_status is
 not "STREAMING", the LiDAR fields are stripped from the payload. Inbound
 control messages ({type:"connect"|"disconnect"}) are routed to an optional
 callback registered by the orchestrator.

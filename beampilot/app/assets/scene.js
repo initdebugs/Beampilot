@@ -1,4 +1,4 @@
-// BeamPilot Three.js scene — Phase 1
+// BeamPilot Three.js scene — Phase 3
 // FSD-blue point cloud + chamfered ego box + faint ground grid.
 // Ego frame: +Y forward, +X right, +Z up. Camera sits low and behind ego.
 

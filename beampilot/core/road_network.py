@@ -63,18 +63,21 @@ class LaneGraph:
             }
 
     def get_nearby_polylines(self, ego_pos: np.ndarray, radius: float = 200.0) -> List[Dict[str, Any]]:
-        """Return lines belonging to roads whose first node is within radius of ego_pos."""
+        """Return lines belonging to roads whose first node is within radius of ego_pos.
+        
+        This is a fast approximation for road filtering.
+        """
         nearby = []
         ego_pos_2d = np.array(ego_pos[:2], dtype=np.float32)
         
         for road_id, data in self.roads.items():
             lines = data["lines"]
-            if not lines:
+            if not lines or len(lines) == 0:
                 continue
             
             # Use the first point of the first line as a representative for the road's location
             first_line_points = np.array(lines[0]["points"], dtype=np.float32)
-            if len(first_line_points) == 0:
+            if first_line_points.size == 0:
                 continue
                 
             road_start_2d = first_line_points[0][:2]

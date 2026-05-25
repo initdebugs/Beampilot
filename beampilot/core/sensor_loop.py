@@ -1,4 +1,4 @@
-"""10 Hz polling loop: vehicle pose + LiDAR → BeamPilotState.
+"""20 Hz polling loop: vehicle pose + LiDAR + Road Geometry → BeamPilotState.
 
 Runs in its own daemon thread. On any exception during poll, sets
 system_status=ERROR and exits the loop. The owner (main.py) is
@@ -54,6 +54,7 @@ class SensorLoop:
         self.lane_graph: Optional[LaneGraph] = None
         self._thread: Optional[threading.Thread] = None
         self._stop_event = threading.Event()
+        self._tick_count = 0
 
     def start(self) -> None:
         if self._thread is not None and self._thread.is_alive():
@@ -110,7 +111,12 @@ class SensorLoop:
         self.vehicle.poll_sensors()
         veh_state = self.vehicle.state
         ego_pos = tuple(float(v) for v in veh_state["pos"])
-        self._update_nearby_roads(ego_pos)
+        
+        # Throttled call: 2 Hz (every 10 ticks @ 20 Hz)
+        if self._tick_count % 10 == 0:
+            self._update_nearby_roads(ego_pos)
+        self._tick_count += 1
+        
         ego_dir = veh_state["dir"]
         ego_vel = veh_state["vel"]
         ego_heading = math.atan2(float(ego_dir[1]), float(ego_dir[0]))
