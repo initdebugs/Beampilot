@@ -277,7 +277,7 @@ export function updateLanes(lanes) {
     });
 
     const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.z = 0.01; // Lift above road to prevent z-fighting
+    mesh.position.z = 0.05; // Lift above road to prevent z-fighting
     laneGroup.add(mesh);
   });
 }
