@@ -114,3 +114,27 @@ def test_encode_cloud_b64_requires_float32():
     cloud = np.array([[1.0, 2.0, 3.0]], dtype=np.float64)
     with pytest.raises(ValueError):
         encode_cloud_b64(cloud)
+
+
+# ---------- build_lidar_kwargs ----------
+
+def test_build_lidar_kwargs_has_critical_360_mode_keys():
+    """Lock the keys that make this a 360° streaming LiDAR — they are easy to break by accident."""
+    from beampilot.core.sensors import build_lidar_kwargs
+    kwargs = build_lidar_kwargs()
+    assert kwargs["is_360_mode"] is True
+    assert kwargs["is_using_shared_memory"] is True
+    assert kwargs["is_streaming"] is True
+    assert kwargs["horizontal_angle"] == 360
+    assert kwargs["vertical_resolution"] == 64
+    assert kwargs["max_distance"] == 100.0
+    assert kwargs["frequency"] == 20
+
+
+def test_build_lidar_kwargs_returns_independent_copies():
+    """Mutating one returned dict must not affect a subsequent call."""
+    from beampilot.core.sensors import build_lidar_kwargs
+    a = build_lidar_kwargs()
+    a["vertical_resolution"] = 0
+    b = build_lidar_kwargs()
+    assert b["vertical_resolution"] == 64

@@ -81,7 +81,7 @@ def world_to_ego(
     sin_t = math.sin(theta)
     x_rot = translated[:, 0] * cos_t - translated[:, 1] * sin_t
     y_rot = translated[:, 0] * sin_t + translated[:, 1] * cos_t
-    return np.stack([x_rot, y_rot, translated[:, 2]], axis=1).astype(np.float32)
+    return np.stack([x_rot, y_rot, translated[:, 2]], axis=1).astype(np.float32, copy=False)
 
 
 def downsample(cloud_xyz: np.ndarray, stride: int = LIDAR_DOWNSAMPLE_STRIDE) -> np.ndarray:
