@@ -51,14 +51,19 @@ class BeamPilotConnection:
         BeamNGpy doesn't directly expose 'which one is the player driving';
         for Phase 1 we return the first vehicle in the scene and assume
         the player just spawned one.
+
+        Uses `bng.scenario.get_current()` to materialise the active scenario,
+        then reads its `vehicles` dict. (There is no `get_current_vehicles`
+        method on `ScenarioApi` in BeamNGpy 1.35.1 — `get_vehicle(vid)` is
+        single-lookup only.)
         """
-        vehicles = self.bng.scenario.get_current_vehicles()
-        if not vehicles:
+        scenario = self.bng.scenario.get_current(connect=True)
+        if not scenario.vehicles:
             raise RuntimeError(
                 "No vehicle found in the scene. Spawn one in BeamNG.tech first."
             )
-        vid, vehicle = next(iter(vehicles.items()))
-        logger.info("Using vehicle %r as ego (Phase 0/1 heuristic: first in scene).", vid)
+        vid, vehicle = next(iter(scenario.vehicles.items()))
+        logger.info("Using vehicle %r as ego (Phase 1 heuristic: first in scene).", vid)
         return vehicle
 
     def attach_lidar(self, vehicle: Vehicle) -> Lidar:

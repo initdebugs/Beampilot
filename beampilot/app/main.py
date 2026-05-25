@@ -61,14 +61,32 @@ class Orchestrator(QObject):
         self.sensor_loop: SensorLoop | None = None
         self._worker_thread: QThread | None = None
         self._worker: ConnectionWorker | None = None
+        self._cancelled: bool = False
 
         window.connectRequested.connect(self.handle_connect)
         window.disconnectRequested.connect(self.handle_disconnect)
 
     def handle_connect(self) -> None:
+        # If a previous connection is stale (sensor_loop crashed and exited but
+        # we still hold the connection ref), tear it down before reconnecting.
+        if self.connection is not None and (
+            self.sensor_loop is None or not self.sensor_loop.is_alive()
+        ):
+            try:
+                self.connection.close()
+            except Exception:
+                logger.exception("Failed to close stale connection during reconnect")
+            self.connection = None
+            self.sensor_loop = None
+
         if self.connection is not None:
             return
         self.state.update(system_status="CONNECTING", last_error="")
+        self._cancelled = False
+
+        # Wait for any prior worker thread to fully exit before reusing the slot.
+        if self._worker_thread is not None:
+            self._worker_thread.wait(2000)
 
         self._worker_thread = QThread()
         self._worker = ConnectionWorker()
@@ -81,14 +99,25 @@ class Orchestrator(QObject):
         self._worker_thread.start()
 
     def _on_connection_ready(self, conn, vehicle, lidar) -> None:
+        # If the user cancelled while the worker was still running, drop the
+        # newly-opened connection instead of starting the sensor loop.
+        if self._cancelled:
+            try:
+                conn.close()
+            except Exception:
+                logger.exception("Failed to close cancelled connection")
+            return
         self.connection = conn
         self.sensor_loop = SensorLoop(vehicle, lidar, self.state)
         self.sensor_loop.start()
 
     def _on_connection_failed(self, error_msg: str) -> None:
+        if self._cancelled:
+            return  # User already navigated away; don't overwrite their state.
         self.state.update(system_status="ERROR", last_error=error_msg)
 
     def handle_disconnect(self) -> None:
+        self._cancelled = True
         if self.sensor_loop is not None:
             self.sensor_loop.stop()
             self.sensor_loop = None
