@@ -13,6 +13,7 @@ let canvasEl;
 let laneGroup;
 let currentEgoPos = [0, 0, 0];
 let currentEgoHeading = 0;
+let lastLanesJson = null;
 
 // ---------- FSD Blue depth-fade shader ----------
 
@@ -228,21 +229,38 @@ export function clearCloud() {
 
 export function updateLanes(lanes) {
   if (!laneGroup) return;
-  laneGroup.clear();
+
+  // Optimization: Check if data actually changed
+  const lanesJson = JSON.stringify(lanes);
+  if (lanesJson === lastLanesJson) return;
+  lastLanesJson = lanesJson;
+
+  // 1. Dispose of existing resources
+  while (laneGroup.children.length > 0) {
+    const mesh = laneGroup.children[0];
+    if (mesh.geometry) mesh.geometry.dispose();
+    if (mesh.material) {
+      if (Array.isArray(mesh.material)) {
+        mesh.material.forEach(m => m.dispose());
+      } else {
+        mesh.material.dispose();
+      }
+    }
+    laneGroup.remove(mesh);
+  }
 
   lanes.forEach(lane => {
+    if (!lane.points || lane.points.length < 2) return;
     const pts = lane.points.map(p => new THREE.Vector3(...p));
-    if (pts.length < 2) return;
 
-    // 1. Smooth the polyline
+    // 2. Smooth the polyline
     const curve = new THREE.CatmullRomCurve3(pts);
     
-    // 2. Create ribbon geometry (flattened tube)
-    // tubularSegments = pts.length * 2, radius = 0.1m, radialSegments = 4 (square cross-section)
+    // 3. Create ribbon geometry (flattened tube)
     const geo = new THREE.TubeGeometry(curve, Math.max(2, pts.length * 2), 0.1, 4, false);
     geo.scale(1, 1, 0.1); // Flatten Z (up) to 1cm thickness
 
-    // 3. Material with distance fade
+    // 4. Material with distance fade
     const mat = new THREE.ShaderMaterial({
       uniforms: {
         uColor: { value: new THREE.Color(lane.color || "#ffffff") },
