@@ -69,8 +69,18 @@ class BeamPilotConnection:
                 f"Player vehicle {vid!r} not in connected vehicles dict "
                 f"(available: {list(vehicles)}). This is unexpected — try respawning."
             )
+        vehicle = vehicles[vid]
+
+        # `get_current()` materialises the Vehicle objects but does NOT open
+        # the per-vehicle VLUA socket — without this, `vehicle.poll_sensors()`
+        # raises `BNGError: Not connected to the vehicle!`. Connect explicitly
+        # if not already connected (idempotent).
+        if not vehicle.is_connected():
+            logger.info("Opening vehicle socket for %r", vid)
+            vehicle.connect(self.bng)
+
         logger.info("Using player vehicle %r as ego.", vid)
-        return vehicles[vid]
+        return vehicle
 
     def attach_lidar(self, vehicle: Vehicle) -> Lidar:
         """Attach a 360° LiDAR to the given vehicle and return the sensor handle."""
