@@ -47,9 +47,11 @@ void main() {
 
 // ---------- Builders ----------
 
-function buildEgoMesh() {
-  // 2D chamfered footprint, ~2m wide × 4.5m long, then extruded 1.4m up.
-  const w = 1.0, l = 2.25, c = 0.3;  // half-extents and chamfer
+// Chamfered rectangular block extruded in +Z. width=X, length=Y, height=Z.
+function buildChamferedBox(width, length, height, chamfer = 0.15) {
+  const w = width / 2;
+  const l = length / 2;
+  const c = Math.min(chamfer, w * 0.5, l * 0.5);
   const shape = new THREE.Shape();
   shape.moveTo(-w + c, -l);
   shape.lineTo( w - c, -l);
@@ -60,18 +62,51 @@ function buildEgoMesh() {
   shape.lineTo(-w,      l - c);
   shape.lineTo(-w,     -l + c);
   shape.closePath();
-
-  const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: 1.4, bevelEnabled: true, bevelSize: 0.08, bevelThickness: 0.05, bevelSegments: 2,
+  return new THREE.ExtrudeGeometry(shape, {
+    depth: height, bevelEnabled: true, bevelSize: 0.04, bevelThickness: 0.04, bevelSegments: 2,
   });
-  // Lay flat on XY plane (extruded up the Z axis).
-  geo.rotateX(-Math.PI / 2);
-  geo.translate(0, 0, 0);
+}
 
-  const mat = new THREE.MeshStandardMaterial({
-    color: 0x3a78c4, emissive: 0x0a1a2c, metalness: 0.4, roughness: 0.55,
+// Two-volume car silhouette: lower body + smaller cabin on top, shifted aft.
+// Ego frame convention: +Y forward, +X right, +Z up. Geometry sits with
+// underside at z=0 so the wheels are on the grid.
+function buildEgoMesh() {
+  const group = new THREE.Group();
+
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: 0x3a78c4, emissive: 0x0a1a2c, metalness: 0.5, roughness: 0.45,
   });
-  return new THREE.Mesh(geo, mat);
+  const cabinMat = new THREE.MeshStandardMaterial({
+    color: 0x254a82, emissive: 0x06102a, metalness: 0.3, roughness: 0.35,
+  });
+  const lightMat = new THREE.MeshBasicMaterial({ color: 0xfff8d0 });
+  const tailMat  = new THREE.MeshBasicMaterial({ color: 0xff4030 });
+
+  // Body: 1.85m wide × 4.5m long × 0.85m tall
+  const body = new THREE.Mesh(buildChamferedBox(1.85, 4.5, 0.85, 0.18), bodyMat);
+  group.add(body);
+
+  // Cabin: 1.6m wide × 2.3m long × 0.6m tall, shifted slightly aft of body centre
+  const cabin = new THREE.Mesh(buildChamferedBox(1.6, 2.3, 0.6, 0.14), cabinMat);
+  cabin.position.set(0, -0.25, 0.85);
+  group.add(cabin);
+
+  // Headlight pair — small flat discs at the front face of the body
+  const headlightGeo = new THREE.CircleGeometry(0.12, 16);
+  const hl1 = new THREE.Mesh(headlightGeo, lightMat);
+  hl1.position.set(-0.65, 2.26, 0.55);
+  hl1.rotation.x = -Math.PI / 2;  // disc normal: +Z → +Y (face out the front of the car)
+  const hl2 = hl1.clone();
+  hl2.position.x = 0.65;
+  group.add(hl1, hl2);
+
+  // Tail-light bar at the rear
+  const tailGeo = new THREE.BoxGeometry(1.5, 0.04, 0.1);
+  const tail = new THREE.Mesh(tailGeo, tailMat);
+  tail.position.set(0, -2.25, 0.55);
+  group.add(tail);
+
+  return group;
 }
 
 function buildGroundGrid() {
