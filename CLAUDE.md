@@ -78,9 +78,17 @@ pip install -e ".[dev]"      # install beampilot + dev deps
 # Zip lua/ contents and place into the BeamNG.tech user mods folder
 ```
 
+**Critical launch detail — BeamNG.tech does NOT open the BeamNGpy port by default.** Launching the .exe normally (Steam, Start menu, double-click) leaves port 64256 closed, and BeamPilot's Connect button fails with `BNGDisconnectedError`. Always launch BeamNG.tech with these args:
+
+```
+BeamNG.tech.x64.exe -nosteam -tcom -tport 64256
+```
+
+The repo has a one-click launcher at `tools/launch_beamng.bat` that does this. Run it instead of double-clicking the .exe.
+
 Every session:
 
-1. Launch BeamNG.tech (from `C:\Users\initd\Documents\BeamNG.tech.v0.38.5.0`), load a level (West Coast USA recommended), spawn a vehicle.
+1. Run `tools\launch_beamng.bat` (or launch BeamNG.tech manually with `-nosteam -tcom -tport 64256`). Load a level (West Coast USA recommended). Spawn a vehicle.
 2. In-game: open map → click destination.
 3. `python -m beampilot` → companion app opens and connects automatically.
 4. Press **Engage** in the app.
