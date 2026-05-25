@@ -35,7 +35,10 @@ class BeamPilotConnection:
         self.host = host
         self.port = port
         self.home = home or os.environ.get("BEAMNG_HOME", DEFAULT_BEAMNG_HOME)
-        self.bng = BeamNGpy(host, port, home=self.home)
+        # quit_on_close=False is critical: BeamPilot connects to an externally
+        # launched BeamNG instance (launch=False below). Without this, our
+        # close() would send a quit_beamng RPC and kill the game on app shutdown.
+        self.bng = BeamNGpy(host, port, home=self.home, quit_on_close=False)
         self._connected = False
         self._lidar: Optional[Lidar] = None
 
