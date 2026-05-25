@@ -10,6 +10,9 @@ const SCENE_BG = 0x08080d;
 
 let renderer, scene, camera, egoMesh, cloud, cloudGeo, cloudPositions;
 let canvasEl;
+let laneGroup;
+let currentEgoPos = [0, 0, 0];
+let currentEgoHeading = 0;
 
 // ---------- FSD Blue depth-fade shader ----------
 
@@ -45,6 +48,49 @@ void main() {
 }
 `;
 
+// ---------- Lane Shaders (Distance Fade) ----------
+
+const LANE_VERT = `
+varying float vDist;
+void main() {
+  vec4 worldPos = modelMatrix * vec4(position, 1.0);
+  vDist = length(worldPos.xy);
+  gl_Position = projectionMatrix * viewMatrix * worldPos;
+}
+`;
+
+const LANE_FRAG = `
+varying float vDist;
+uniform vec3 uColor;
+uniform float uOpacity;
+void main() {
+  float near = clamp(1.0 - vDist / ${MAX_RANGE.toFixed(1)}, 0.0, 1.0);
+  gl_FragColor = vec4(uColor, uOpacity * near);
+}
+`;
+
+// ---------- Helpers ----------
+
+/**
+ * Transform a world-coordinate point into the ego-relative frame.
+ * Ego frame: +Y forward, +X right, +Z up.
+ */
+function worldToEgo(pos, egoPos, egoHeading) {
+  const dx = pos.x - egoPos[0];
+  const dy = pos.y - egoPos[1];
+  const dz = pos.z - egoPos[2];
+
+  const theta = Math.PI / 2.0 - egoHeading;
+  const cosT = Math.cos(theta);
+  const sinT = Math.sin(theta);
+
+  return new THREE.Vector3(
+    dx * cosT - dy * sinT,
+    dx * sinT + dy * cosT,
+    dz
+  );
+}
+
 // ---------- Builders ----------
 
 function buildEgoMesh() {
@@ -64,8 +110,8 @@ function buildEgoMesh() {
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: 1.4, bevelEnabled: true, bevelSize: 0.08, bevelThickness: 0.05, bevelSegments: 2,
   });
-  // Lay flat on XY plane (extruded up the Z axis).
-  geo.rotateX(-Math.PI / 2);
+  // The shape is defined in XY; extruding it creates depth in Z.
+  // It is already in our +Z up convention, so no rotation is needed.
   geo.translate(0, 0, 0);
 
   const mat = new THREE.MeshStandardMaterial({
@@ -129,6 +175,10 @@ export function init(canvas) {
   cloud = buildPointCloud();
   scene.add(cloud);
 
+  // Lanes
+  laneGroup = new THREE.Group();
+  scene.add(laneGroup);
+
   // Render loop
   window.addEventListener('resize', resize);
   renderer.setAnimationLoop(render);
@@ -146,6 +196,16 @@ function resize() {
 }
 
 function render() {
+  // High-speed synchronization: transform laneGroup (World) to Ego frame.
+  // Ego frame: +Y forward, +X right, +Z up.
+  // World heading=0 is +X. Theta = pi/2 - heading aligns World +Y with Ego +Y.
+  const theta = Math.PI / 2.0 - currentEgoHeading;
+  laneGroup.rotation.z = theta;
+
+  const pos = new THREE.Vector3(-currentEgoPos[0], -currentEgoPos[1], -currentEgoPos[2]);
+  pos.applyAxisAngle(new THREE.Vector3(0, 0, 1), theta);
+  laneGroup.position.copy(pos);
+
   renderer.render(scene, camera);
 }
 
@@ -163,7 +223,41 @@ export function clearCloud() {
   cloudGeo.attributes.position.needsUpdate = true;
 }
 
-export function updateEgoState(_snap) {
-  // Phase 1: ego is static at origin; world flows around it. Reserved for
-  // Phase 2+ where camera tilt during turns might use ego heading deltas.
+export function updateLanes(lanes) {
+  if (!laneGroup) return;
+  laneGroup.clear();
+
+  lanes.forEach(lane => {
+    const pts = lane.points.map(p => new THREE.Vector3(...p));
+    if (pts.length < 2) return;
+
+    // 1. Smooth the polyline
+    const curve = new THREE.CatmullRomCurve3(pts);
+    
+    // 2. Create ribbon geometry (flattened tube)
+    // tubularSegments = pts.length * 2, radius = 0.1m, radialSegments = 4 (square cross-section)
+    const geo = new THREE.TubeGeometry(curve, Math.max(2, pts.length * 2), 0.1, 4, false);
+    geo.scale(1, 1, 0.1); // Flatten Z (up) to 1cm thickness
+
+    // 3. Material with distance fade
+    const mat = new THREE.ShaderMaterial({
+      uniforms: {
+        uColor: { value: new THREE.Color(lane.color || "#ffffff") },
+        uOpacity: { value: 0.6 }
+      },
+      vertexShader: LANE_VERT,
+      fragmentShader: LANE_FRAG,
+      transparent: true,
+      depthWrite: false
+    });
+
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.z = 0.05; // Lift above road to prevent z-fighting
+    laneGroup.add(mesh);
+  });
+}
+
+export function updateEgoState(msg) {
+  if (msg.ego_pos) currentEgoPos = msg.ego_pos;
+  if (msg.ego_heading) currentEgoHeading = msg.ego_heading;
 }
