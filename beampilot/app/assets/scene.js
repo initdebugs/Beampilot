@@ -257,8 +257,12 @@ export function updateLanes(lanes) {
     const curve = new THREE.CatmullRomCurve3(pts);
     
     // 3. Create ribbon geometry (flattened tube)
-    const geo = new THREE.TubeGeometry(curve, Math.max(2, pts.length * 2), 0.1, 4, false);
-    geo.scale(1, 1, 0.1); // Flatten Z (up) to 1cm thickness
+    const width = lane.width || 0.15;
+    const radius = width / 2;
+    const geo = new THREE.TubeGeometry(curve, Math.max(2, pts.length * 2), radius, 4, false);
+    
+    // Flatten Z (up) to 0.01m thickness. Tube diameter is 'width', so scale is 0.01 / width.
+    geo.scale(1, 1, 0.01 / width);
 
     // 4. Material with distance fade
     const mat = new THREE.ShaderMaterial({
@@ -273,7 +277,7 @@ export function updateLanes(lanes) {
     });
 
     const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.z = 0.05; // Lift above road to prevent z-fighting
+    mesh.position.z = 0.01; // Lift above road to prevent z-fighting
     laneGroup.add(mesh);
   });
 }
