@@ -37,7 +37,42 @@ class BeamPilotState:
     # --- Phase 3: Road Geometry ---
     route_lane_polylines: list = field(default_factory=list)
 
+    # --- UI / Visualization Settings ---
+    lidar_opacity: float = 0.8
+    road_opacity: float = 0.6
+
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False, compare=False)
+
+    def load_settings(self) -> None:
+        import json
+        from pathlib import Path
+        settings_path = Path("settings.json")
+        if settings_path.exists():
+            try:
+                with open(settings_path, "r") as f:
+                    data = json.load(f)
+                    with self._lock:
+                        self.lidar_opacity = data.get("lidar_opacity", 0.8)
+                        self.road_opacity = data.get("road_opacity", 0.6)
+            except Exception:
+                import logging
+                logging.getLogger(__name__).exception("Failed to load settings")
+
+    def save_settings(self) -> None:
+        import json
+        from pathlib import Path
+        settings_path = Path("settings.json")
+        try:
+            with self._lock:
+                data = {
+                    "lidar_opacity": self.lidar_opacity,
+                    "road_opacity": self.road_opacity,
+                }
+            with open(settings_path, "w") as f:
+                json.dump(data, f, indent=4)
+        except Exception:
+            import logging
+            logging.getLogger(__name__).exception("Failed to save settings")
 
     def update(self, **kwargs: Any) -> None:
         with self._lock:

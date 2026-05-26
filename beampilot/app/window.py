@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PyQt6.QtCore import QTimer, QUrl, pyqtSignal
+from PyQt6.QtCore import QTimer, QUrl, pyqtSignal, Qt
 from PyQt6.QtWebEngineWidgets import QWebEngineView
 from PyQt6.QtWidgets import (
     QHBoxLayout,
@@ -13,6 +13,7 @@ from PyQt6.QtWidgets import (
     QPushButton,
     QVBoxLayout,
     QWidget,
+    QSlider,
 )
 
 from beampilot.core.state import BeamPilotState
@@ -41,6 +42,22 @@ QPushButton#secondary {
 }
 QPushButton#secondary:hover { background-color: #353540; }
 QLabel#errorMsg { color: #f66; font-size: 11px; }
+
+QSlider::groove:horizontal {
+    border: 1px solid #3a3a45;
+    height: 4px;
+    background: #2a2a32;
+    margin: 2px 0;
+    border-radius: 2px;
+}
+QSlider::handle:horizontal {
+    background: #6cf;
+    border: 1px solid #6cf;
+    width: 14px;
+    height: 14px;
+    margin: -6px 0;
+    border-radius: 7px;
+}
 """
 
 STATUS_COLOURS = {
@@ -127,6 +144,14 @@ class BeamPilotWindow(QMainWindow):
         self.lidar_val  = self._add_stat_row(v, "lidar")
         self.speed_val  = self._add_stat_row(v, "speed")
 
+        v.addSpacing(24)
+        v.addWidget(self._stat_row_header("SETTINGS"))
+        self.lidar_opacity_slider = self._add_slider_row(v, "Lidar Opacity", int(self.state.lidar_opacity * 100))
+        self.lidar_opacity_slider.valueChanged.connect(lambda v: self.state.update(lidar_opacity=v/100.0))
+
+        self.road_opacity_slider = self._add_slider_row(v, "Road Opacity", int(self.state.road_opacity * 100))
+        self.road_opacity_slider.valueChanged.connect(lambda v: self.state.update(road_opacity=v/100.0))
+
         v.addStretch()
         return sidebar
 
@@ -149,6 +174,25 @@ class BeamPilotWindow(QMainWindow):
         row_layout.addWidget(val_label)
         layout.addWidget(row)
         return val_label
+
+    def _add_slider_row(self, layout: QVBoxLayout, label_text: str, initial_value: int) -> QSlider:
+        container = QWidget()
+        vbox = QVBoxLayout(container)
+        vbox.setContentsMargins(0, 0, 0, 0)
+        vbox.setSpacing(4)
+
+        lbl = QLabel(label_text)
+        lbl.setProperty("class", "stat-key")
+        lbl.setStyleSheet("color:#666;font-size:11px;")
+        vbox.addWidget(lbl)
+
+        slider = QSlider(Qt.Orientation.Horizontal)
+        slider.setRange(0, 100)
+        slider.setValue(initial_value)
+        vbox.addWidget(slider)
+
+        layout.addWidget(container)
+        return slider
 
     def _on_button_clicked(self) -> None:
         snap = self.state.snapshot()

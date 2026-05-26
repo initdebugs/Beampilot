@@ -163,6 +163,7 @@ def main() -> int:
     )
 
     state = BeamPilotState()
+    state.load_settings()
 
     qt_app = QApplication(sys.argv)
     signal.signal(signal.SIGINT, lambda *_: qt_app.quit())
@@ -181,6 +182,7 @@ def main() -> int:
     try:
         exit_code = qt_app.exec()
     finally:
+        state.save_settings()
         orchestrator.shutdown()
         server.stop()
         ws_thread.join(timeout=2.0)

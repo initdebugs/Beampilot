@@ -1,7 +1,7 @@
 // BeamPilot WebSocket client + HUD — Phase 3.
 // Decodes the lidar_cloud_b64 payload and hands it to scene.js.
 
-import { init as initScene, updateCloud, clearCloud, updateEgoState, updateLanes } from './scene.js';
+import { init as initScene, updateCloud, clearCloud, updateEgoState, updateLanes, updateOpacities } from './scene.js';
 
 const WS_URL = 'ws://localhost:8765';
 const RECONNECT_DELAY_MS = 2000;
@@ -73,6 +73,11 @@ function applyStateMessage(msg) {
   tickEl.textContent = msg.tick ?? '—';
   if (msg.started_at) uptimeEl.textContent = formatUptime(msg.started_at);
   setStatus(msg.system_status ?? 'IDLE');
+
+  // Update opacities if present
+  if (typeof msg.lidar_opacity === 'number' && typeof msg.road_opacity === 'number') {
+    updateOpacities(msg.lidar_opacity, msg.road_opacity);
+  }
 
   if (msg.system_status === 'STREAMING' && msg.lidar_cloud_b64) {
     const cloud = decodeCloud(msg.lidar_cloud_b64);

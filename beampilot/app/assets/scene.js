@@ -15,6 +15,9 @@ let currentEgoPos = [0, 0, 0];
 let currentEgoHeading = 0;
 let lastLanesJson = null;
 
+let currentLidarOpacity = 0.8;
+let currentRoadOpacity = 0.6;
+
 // ---------- FSD Blue depth-fade shader ----------
 
 const VERT = `
@@ -30,6 +33,7 @@ void main() {
 
 const FRAG = `
 varying float vDist;
+uniform float uOpacity;
 
 // HSL → RGB conversion (standard algorithm).
 vec3 hsl2rgb(vec3 c) {
@@ -42,7 +46,7 @@ void main() {
   float near = clamp(1.0 - vDist / ${MAX_RANGE.toFixed(1)}, 0.0, 1.0);
   float L = mix(0.38, 0.90, near);
   vec3 rgb = hsl2rgb(vec3(195.0 / 360.0, 0.95, L));
-  float alpha = 0.35 + 0.6 * near;
+  float alpha = (0.35 + 0.6 * near) * uOpacity;
   vec2 uv = gl_PointCoord - 0.5;
   if (dot(uv, uv) > 0.25) discard;
   gl_FragColor = vec4(rgb, alpha);
@@ -138,6 +142,9 @@ function buildPointCloud() {
   const mat = new THREE.ShaderMaterial({
     vertexShader: VERT,
     fragmentShader: FRAG,
+    uniforms: {
+      uOpacity: { value: currentLidarOpacity }
+    },
     transparent: true,
     depthWrite: false,
   });
@@ -145,6 +152,23 @@ function buildPointCloud() {
 }
 
 // ---------- Public API ----------
+
+export function updateOpacities(lidar, road) {
+  currentLidarOpacity = lidar;
+  currentRoadOpacity = road;
+
+  if (cloud && cloud.material.uniforms) {
+    cloud.material.uniforms.uOpacity.value = lidar;
+  }
+
+  if (laneGroup) {
+    laneGroup.children.forEach(mesh => {
+      if (mesh.material && mesh.material.uniforms && mesh.material.uniforms.uOpacity) {
+        mesh.material.uniforms.uOpacity.value = road;
+      }
+    });
+  }
+}
 
 export function init(canvas) {
   canvasEl = canvas;
@@ -268,7 +292,7 @@ export function updateLanes(lanes) {
     const mat = new THREE.ShaderMaterial({
       uniforms: {
         uColor: { value: new THREE.Color(lane.color || "#ffffff") },
-        uOpacity: { value: 0.6 }
+        uOpacity: { value: currentRoadOpacity }
       },
       vertexShader: LANE_VERT,
       fragmentShader: LANE_FRAG,
