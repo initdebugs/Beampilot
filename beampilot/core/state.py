@@ -10,7 +10,7 @@ from __future__ import annotations
 import threading
 import time
 from dataclasses import dataclass, field
-from typing import Any, Tuple
+from typing import Any, Optional, Tuple
 
 
 @dataclass
@@ -36,6 +36,9 @@ class BeamPilotState:
 
     # --- Phase 3: Road Geometry ---
     route_lane_polylines: list = field(default_factory=list)
+    navigation_route: list = field(default_factory=list)
+    # None when no destination is set in-game; otherwise (x, y, z) in world coords.
+    navigation_destination: Optional[Tuple[float, float, float]] = None
 
     # --- UI / Visualization Settings ---
     lidar_opacity: float = 0.8

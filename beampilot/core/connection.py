@@ -46,19 +46,42 @@ class BeamPilotConnection:
         logger.info("Connecting to BeamNG.tech at %s:%d (home=%s)", self.host, self.port, self.home)
         self.bng.open(launch=False)
         self._connected = True
+        
+        # Deploy LUA extension to user path
+        try:
+            user_path = self.bng.queue_lua_command("return FS:getUserPath()", response=True)
+            if user_path:
+                if isinstance(user_path, bytes):
+                    user_path = user_path.decode('utf-8')
+                
+                # Cleanup path
+                user_path = user_path.strip().rstrip('/\\')
+                
+                import shutil
+                project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+                src_file = os.path.join(project_root, "lua", "ge", "extensions", "beampilot", "destination_bridge.lua")
+                dst_dir = os.path.join(user_path, "lua", "ge", "extensions", "beampilot")
+                dst_file = os.path.join(dst_dir, "destination_bridge.lua")
+                
+                logger.info("Deploying LUA to Userpath: %s", dst_file)
+                os.makedirs(dst_dir, exist_ok=True)
+                shutil.copy2(src_file, dst_file)
+                
+                # Load bridge with force reload
+                self.bng.queue_lua_command("package.loaded['beampilot/destination_bridge'] = nil")
+                self.bng.queue_lua_command("beampilot_destination_bridge = require('beampilot/destination_bridge')")
+                
+                ping_res = self.bng.queue_lua_command("return beampilot_destination_bridge.ping()", response=True)
+                logger.info("Bridge ping result: %s", ping_res)
+                
+                logger.info("Bridge loaded from Userpath.")
+        except Exception:
+            logger.exception("LUA bridge deployment failed")
+            
         logger.info("Connected.")
 
     def get_player_vehicle(self) -> Vehicle:
-        """Return the vehicle the player is currently driving.
-
-        Works in both freeroam and loaded scenarios. The earlier
-        `bng.scenario.get_current()` path raises `BNGValueError: No scenario
-        loaded.` in freeroam — `bng.vehicles.*` is the freeroam-safe namespace.
-
-        Two-step lookup:
-          1. ``bng.vehicles.get_player_vehicle_id()`` → ``{"id": int, "vid": str}``
-          2. ``bng.vehicles.get_current()`` → ``Dict[str, Vehicle]``
-        """
+        """Return the vehicle the player is currently driving."""
         player_info = self.bng.vehicles.get_player_vehicle_id()
         if not player_info or "vid" not in player_info:
             raise RuntimeError(
@@ -74,10 +97,6 @@ class BeamPilotConnection:
             )
         vehicle = vehicles[vid]
 
-        # `get_current()` materialises the Vehicle objects but does NOT open
-        # the per-vehicle VLUA socket — without this, `vehicle.poll_sensors()`
-        # raises `BNGError: Not connected to the vehicle!`. Connect explicitly
-        # if not already connected (idempotent).
         if not vehicle.is_connected():
             logger.info("Opening vehicle socket for %r", vid)
             vehicle.connect(self.bng)
@@ -88,7 +107,7 @@ class BeamPilotConnection:
     def get_roads(self) -> dict:
         """Fetch all roads from the current level."""
         logger.info("Fetching road network...")
-        roads = self.bng.get_roads()
+        roads = self.bng.scenario.get_road_network(include_edges=True)
         logger.info("Fetched %d roads.", len(roads))
         return roads
 
@@ -112,6 +131,37 @@ class BeamPilotConnection:
             logger.exception("Error removing LiDAR sensor")
         finally:
             self._lidar = None
+
+    def get_navigation_route(self) -> Optional[dict]:
+        """Fetch the active navigation route and destination from the LUA bridge."""
+        ext = "beampilot_destination_bridge"
+        
+        # Call the JSON version
+        cmd = f"if {ext} then return {ext}.getRoutePositionsJSON() else return nil end"
+        try:
+            resp = self.bng.queue_lua_command(cmd, response=True)
+            
+            if resp is None or resp == b'nil' or resp == 'nil' or resp == 'false' or resp == b'false' or resp == False:
+                return None
+                
+            if isinstance(resp, bytes):
+                resp = resp.decode('utf-8')
+                
+            if isinstance(resp, str):
+                import json
+                try:
+                    return json.loads(resp)
+                except Exception:
+                    logger.debug("Failed to parse LUA JSON: %s", resp)
+                    return None
+            
+            if isinstance(resp, dict):
+                return resp
+            
+        except Exception:
+            pass
+        
+        return None
 
     def close(self) -> None:
         self.detach_lidar()

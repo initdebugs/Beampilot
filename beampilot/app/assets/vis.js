@@ -1,7 +1,7 @@
 // BeamPilot WebSocket client + HUD — Phase 3.
 // Decodes the lidar_cloud_b64 payload and hands it to scene.js.
 
-import { init as initScene, updateCloud, clearCloud, updateEgoState, updateLanes, updateOpacities } from './scene.js';
+import { init as initScene, updateCloud, clearCloud, updateEgoState, updateLanes, updateOpacities, updateNavigation } from './scene.js';
 
 const WS_URL = 'ws://localhost:8765';
 const RECONNECT_DELAY_MS = 2000;
@@ -104,6 +104,11 @@ function applyStateMessage(msg) {
   } else {
     updateLanes([]);
   }
+
+  updateNavigation(
+    Array.isArray(msg.navigation_route) ? msg.navigation_route : [],
+    msg.navigation_destination ?? null
+  );
 
   updateEgoState(msg);
 }

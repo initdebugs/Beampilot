@@ -148,7 +148,7 @@ class BeamPilotWindow(QMainWindow):
         v.addWidget(self._stat_row_header("SETTINGS"))
         self.lidar_opacity_slider = self._add_slider_row(v, "Lidar Opacity", int(self.state.lidar_opacity * 100))
         self.lidar_opacity_slider.valueChanged.connect(lambda v: self.state.update(lidar_opacity=v/100.0))
-
+        
         self.road_opacity_slider = self._add_slider_row(v, "Road Opacity", int(self.state.road_opacity * 100))
         self.road_opacity_slider.valueChanged.connect(lambda v: self.state.update(road_opacity=v/100.0))
 
@@ -180,23 +180,24 @@ class BeamPilotWindow(QMainWindow):
         vbox = QVBoxLayout(container)
         vbox.setContentsMargins(0, 0, 0, 0)
         vbox.setSpacing(4)
-
+        
         lbl = QLabel(label_text)
         lbl.setProperty("class", "stat-key")
         lbl.setStyleSheet("color:#666;font-size:11px;")
         vbox.addWidget(lbl)
-
+        
         slider = QSlider(Qt.Orientation.Horizontal)
         slider.setRange(0, 100)
         slider.setValue(initial_value)
         vbox.addWidget(slider)
-
+        
         layout.addWidget(container)
         return slider
 
     def _on_button_clicked(self) -> None:
         snap = self.state.snapshot()
         status = snap.get("system_status", "IDLE")
+        __import__("logging").getLogger(__name__).debug(f"_on_button_clicked: status={status}")
         if status in ("IDLE", "ERROR", "DISCONNECTED"):
             self.connectRequested.emit()
         else:

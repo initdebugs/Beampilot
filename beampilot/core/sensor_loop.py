@@ -42,6 +42,7 @@ class SensorLoop:
         vehicle: Any,
         lidar: Any,
         state: BeamPilotState,
+        bng_conn: Any = None,
         *,
         interval_s: float = DEFAULT_INTERVAL_S,
         downsample_stride: int = LIDAR_DOWNSAMPLE_STRIDE,
@@ -49,6 +50,7 @@ class SensorLoop:
         self.vehicle = vehicle
         self.lidar = lidar
         self.state = state
+        self.bng_conn = bng_conn
         self.interval_s = interval_s
         self.downsample_stride = downsample_stride
         self.lane_graph: Optional[LaneGraph] = None
@@ -107,24 +109,82 @@ class SensorLoop:
             logger.info("sensor_loop stopped")
 
     def _tick(self) -> None:
-        # Poll ego pose
-        self.vehicle.poll_sensors()
-        veh_state = self.vehicle.state
-        ego_pos = tuple(float(v) for v in veh_state["pos"])
+        if self._tick_count % 100 == 0:
+            logger.debug("SensorLoop tick %d", self._tick_count)
+            
+        # 1. Poll ego pose
+        ego_pos, ego_heading, ego_speed_ms = self._poll_ego_pose()
         
-        # Throttled call: 2 Hz (every 10 ticks @ 20 Hz)
+        # 2. Throttled road updates: 2 Hz (every 10 ticks @ 20 Hz)
         if self._tick_count % 10 == 0:
             self._update_nearby_roads(ego_pos)
+            
+        # 2b. Throttled navigation updates: 1 Hz (every 20 ticks @ 20 Hz)
+        if self._tick_count % 20 == 0:
+            self._update_navigation()
+            
         self._tick_count += 1
         
+        # 3. Poll and process LiDAR
+        self._poll_and_process_lidar(ego_pos, ego_heading, ego_speed_ms)
+
+    def _update_navigation(self) -> None:
+        """Fetch navigation route from LUA and update state."""
+        if self.bng_conn is None:
+            return
+            
+        nav_data = self.bng_conn.get_navigation_route()
+        
+        if self._tick_count % 100 == 0:
+            logger.debug("Navigation Poll: data_type=%s, is_dict=%s", type(nav_data), isinstance(nav_data, dict))
+
+        if nav_data and isinstance(nav_data, dict):
+            # Log debug info from LUA
+            debug_info = nav_data.get("debug", {})
+            if self._tick_count % 100 == 0:
+                logger.debug("Navigation LUA Debug: %s", debug_info)
+
+            # BeamNG's Lua jsonEncode serializes an empty table as {} (object),
+            # so route can arrive as a dict when no destination is set. Normalize.
+            route = nav_data.get("route")
+            if not isinstance(route, list):
+                route = []
+
+            dest_raw = nav_data.get("destination")
+            dest = tuple(dest_raw) if isinstance(dest_raw, (list, tuple)) and len(dest_raw) == 3 else None
+
+            self.state.update(
+                navigation_route=route,
+                navigation_destination=dest,
+            )
+        else:
+            # Clear route if no active destination or data invalid
+            self.state.update(navigation_route=[], navigation_destination=None)
+
+    def _poll_ego_pose(self) -> tuple[tuple[float, float, float], float, float]:
+        """Fetch latest vehicle sensors and calculate ego pose/speed."""
+        self.vehicle.poll_sensors()
+        veh_state = self.vehicle.state
+        
+        ego_pos = tuple(float(v) for v in veh_state["pos"])
         ego_dir = veh_state["dir"]
         ego_vel = veh_state["vel"]
+        
         ego_heading = math.atan2(float(ego_dir[1]), float(ego_dir[0]))
         ego_speed_ms = float(math.sqrt(sum(v * v for v in ego_vel)))
+        
+        return ego_pos, ego_heading, ego_speed_ms
 
-        # Poll LiDAR (world-space Nx3 float32)
+    def _poll_and_process_lidar(
+        self, 
+        ego_pos: tuple[float, float, float], 
+        ego_heading: float, 
+        ego_speed_ms: float
+    ) -> None:
+        """Fetch LiDAR data, transform to ego frame, downsample, and update state."""
         result = self.lidar.poll()
         cloud_world = result.get("pointCloud") if isinstance(result, dict) else None
+        
         if cloud_world is None or len(cloud_world) == 0:
             # No data this frame; still write ego pose so the GUI keeps updating.
             self.state.update(

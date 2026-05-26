@@ -68,6 +68,7 @@ class Orchestrator(QObject):
         window.disconnectRequested.connect(self.handle_disconnect)
 
     def handle_connect(self) -> None:
+        logger.debug("handle_connect called")
         # If a previous connection is stale (sensor_loop crashed and exited but
         # we still hold the connection ref), tear it down before reconnecting.
         if self.connection is not None and (
@@ -100,6 +101,7 @@ class Orchestrator(QObject):
         self._worker_thread.start()
 
     def _on_connection_ready(self, conn, vehicle, lidar, roads) -> None:
+        logger.debug("_on_connection_ready called with %d roads", len(roads))
         # If the user cancelled while the worker was still running, drop the
         # newly-opened connection instead of starting the sensor loop.
         if self._cancelled:
@@ -109,7 +111,7 @@ class Orchestrator(QObject):
                 logger.exception("Failed to close cancelled connection")
             return
         self.connection = conn
-        self.sensor_loop = SensorLoop(vehicle, lidar, self.state)
+        self.sensor_loop = SensorLoop(vehicle, lidar, self.state, bng_conn=conn)
         self.sensor_loop.update_road_network(roads)
         self.sensor_loop.start()
 

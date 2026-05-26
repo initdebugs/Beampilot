@@ -11,9 +11,11 @@ const SCENE_BG = 0x08080d;
 let renderer, scene, camera, egoMesh, cloud, cloudGeo, cloudPositions;
 let canvasEl;
 let laneGroup;
+let navigationGroup;
 let currentEgoPos = [0, 0, 0];
 let currentEgoHeading = 0;
 let lastLanesJson = null;
+let lastNavJson = null;
 
 let currentLidarOpacity = 0.8;
 let currentRoadOpacity = 0.6;
@@ -69,6 +71,19 @@ varying float vDist;
 uniform vec3 uColor;
 uniform float uOpacity;
 void main() {
+  float near = clamp(1.0 - vDist / ${MAX_RANGE.toFixed(1)}, 0.0, 1.0);
+  gl_FragColor = vec4(uColor, uOpacity * near);
+}
+`;
+
+// ---------- Navigation Shaders ----------
+
+const NAV_FRAG = `
+varying float vDist;
+uniform vec3 uColor;
+uniform float uOpacity;
+void main() {
+  // Match LiDAR/lane horizon so the route doesn't visually extend past them.
   float near = clamp(1.0 - vDist / ${MAX_RANGE.toFixed(1)}, 0.0, 1.0);
   gl_FragColor = vec4(uColor, uOpacity * near);
 }
@@ -170,6 +185,51 @@ export function updateOpacities(lidar, road) {
   }
 }
 
+export function updateNavigation(route, destination) {
+  if (!navigationGroup) return;
+
+  const navJson = JSON.stringify({ route, destination });
+  if (navJson === lastNavJson) return;
+  lastNavJson = navJson;
+
+  // 1. Dispose
+  while (navigationGroup.children.length > 0) {
+    const child = navigationGroup.children[0];
+    if (child.geometry) child.geometry.dispose();
+    if (child.material) child.material.dispose();
+    navigationGroup.remove(child);
+  }
+
+  if (!Array.isArray(route) || route.length < 2) return;
+
+  // 2. Render Route (Magenta Ribbon)
+  const pts = route.map(p => new THREE.Vector3(...p));
+  const geo = buildRibbonGeometry(pts, 0.6); // Thicker for nav
+  const mat = new THREE.ShaderMaterial({
+    vertexShader: LANE_VERT,
+    fragmentShader: NAV_FRAG,
+    uniforms: {
+      uColor: { value: new THREE.Color(0xff00ff) },
+      uOpacity: { value: 0.8 }
+    },
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.z = 0.15; // Above roads and lanes
+  navigationGroup.add(mesh);
+
+  // 3. Render Destination (Floating Diamond)
+  if (Array.isArray(destination) && destination.length === 3) {
+    const destGeo = new THREE.OctahedronGeometry(1.5, 0);
+    const destMat = new THREE.MeshBasicMaterial({ color: 0xff00ff, wireframe: true });
+    const destMesh = new THREE.Mesh(destGeo, destMat);
+    destMesh.position.set(destination[0], destination[1], destination[2] + 4);
+    navigationGroup.add(destMesh);
+  }
+}
+
 export function init(canvas) {
   canvasEl = canvas;
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
@@ -204,6 +264,10 @@ export function init(canvas) {
   laneGroup = new THREE.Group();
   scene.add(laneGroup);
 
+  // Navigation
+  navigationGroup = new THREE.Group();
+  scene.add(navigationGroup);
+
   // Render loop
   window.addEventListener('resize', resize);
   renderer.setAnimationLoop(render);
@@ -224,15 +288,26 @@ const _tempPos = new THREE.Vector3();
 const _up = new THREE.Vector3(0, 0, 1);
 
 function render() {
-  // High-speed synchronization: transform laneGroup (World) to Ego frame.
-  // Ego frame: +Y forward, +X right, +Z up.
-  // World heading=0 is +X. Theta = pi/2 - heading aligns World +Y with Ego +Y.
+  // High-speed synchronization: transform groups (World) to Ego frame.
   const theta = Math.PI / 2.0 - currentEgoHeading;
+  
   laneGroup.rotation.z = theta;
-
   _tempPos.set(-currentEgoPos[0], -currentEgoPos[1], -currentEgoPos[2]);
   _tempPos.applyAxisAngle(_up, theta);
   laneGroup.position.copy(_tempPos);
+
+  if (navigationGroup) {
+    navigationGroup.rotation.z = theta;
+    navigationGroup.position.copy(_tempPos);
+    
+    // Animate destination marker
+    navigationGroup.children.forEach(child => {
+        if (child.geometry && child.geometry.type === "OctahedronGeometry") {
+            child.rotation.z += 0.02;
+            child.position.z = child.position.z + Math.sin(Date.now() * 0.002) * 0.01;
+        }
+    });
+  }
 
   renderer.render(scene, camera);
 }
@@ -249,6 +324,49 @@ export function clearCloud() {
   if (!cloudGeo) return;
   cloudGeo.setDrawRange(0, 0);
   cloudGeo.attributes.position.needsUpdate = true;
+}
+
+function buildRibbonGeometry(points, width) {
+  const geo = new THREE.BufferGeometry();
+  const n = points.length;
+  const vertices = new Float32Array(n * 2 * 3);
+  const indices = [];
+
+  for (let i = 0; i < n; i++) {
+    const p = points[i];
+    let tangent;
+    if (i < n - 1) {
+      tangent = points[i + 1].clone().sub(p).normalize();
+    } else {
+      tangent = p.clone().sub(points[i - 1]).normalize();
+    }
+    // Lateral vector (perpendicular to path in XY)
+    const lateral = new THREE.Vector3(-tangent.y, tangent.x, 0).normalize().multiplyScalar(width / 2);
+
+    // Left vertex
+    vertices[i * 6] = p.x + lateral.x;
+    vertices[i * 6 + 1] = p.y + lateral.y;
+    vertices[i * 6 + 2] = p.z;
+
+    // Right vertex
+    vertices[i * 6 + 3] = p.x - lateral.x;
+    vertices[i * 6 + 4] = p.y - lateral.y;
+    vertices[i * 6 + 5] = p.z;
+
+    if (i < n - 1) {
+      const a = i * 2;
+      const b = i * 2 + 1;
+      const c = (i + 1) * 2;
+      const d = (i + 1) * 2 + 1;
+      indices.push(a, b, c);
+      indices.push(b, d, c);
+    }
+  }
+
+  geo.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
 }
 
 export function updateLanes(lanes) {
@@ -277,31 +395,26 @@ export function updateLanes(lanes) {
     if (!lane.points || lane.points.length < 2) return;
     const pts = lane.points.map(p => new THREE.Vector3(...p));
 
-    // 2. Smooth the polyline
-    const curve = new THREE.CatmullRomCurve3(pts);
-    
-    // 3. Create ribbon geometry (flattened tube)
-    const width = lane.width || 0.15;
-    const radius = width / 2;
-    const geo = new THREE.TubeGeometry(curve, Math.max(2, pts.length * 2), radius, 4, false);
-    
-    // Flatten Z (up) to 0.01m thickness. Tube diameter is 'width', so scale is 0.01 / width.
-    geo.scale(1, 1, 0.01 / width);
+    // 2. Create ribbon geometry
+    const width = 0.15; 
+    const geo = buildRibbonGeometry(pts, width);
 
-    // 4. Material with distance fade
+    // 3. Material with distance-fade shader
     const mat = new THREE.ShaderMaterial({
+      vertexShader: LANE_VERT,
+      fragmentShader: LANE_FRAG,
       uniforms: {
         uColor: { value: new THREE.Color(lane.color || "#ffffff") },
         uOpacity: { value: currentRoadOpacity }
       },
-      vertexShader: LANE_VERT,
-      fragmentShader: LANE_FRAG,
       transparent: true,
-      depthWrite: false
+      depthWrite: false,
+      side: THREE.DoubleSide
     });
 
     const mesh = new THREE.Mesh(geo, mat);
-    mesh.position.z = 0.05; // Lift above road to prevent z-fighting
+    // Position z: slightly above road surface
+    mesh.position.z = 0.05;
     laneGroup.add(mesh);
   });
 }
