@@ -1,10 +1,18 @@
 import numpy as np
 from typing import List, Dict, Any
 
-def subdivide_road(nodes: List[Dict[str, Any]], lanes_left: int, lanes_right: int) -> List[Dict[str, Any]]:
-    # Default None to 1, but allow 0 to stay 0
-    l_count = lanes_left if lanes_left is not None else 1
-    r_count = lanes_right if lanes_right is not None else 1
+def subdivide_road(nodes: List[Dict[str, Any]], lanes_left: Any, lanes_right: Any) -> List[Dict[str, Any]]:
+    # Metadata from BeamNG can come as strings (e.g. "1") or None.
+    # We must cast to int explicitly to avoid TypeError in math ops.
+    try:
+        l_count = int(lanes_left) if lanes_left is not None else 1
+    except (ValueError, TypeError):
+        l_count = 1
+        
+    try:
+        r_count = int(lanes_right) if lanes_right is not None else 1
+    except (ValueError, TypeError):
+        r_count = 1
     
     total_lanes = l_count + r_count
     
@@ -48,20 +56,35 @@ class LaneGraph:
         self.roads = {}
 
     def build(self, road_network: Dict[str, Any]):
+        import logging
+        logger = logging.getLogger(__name__)
+        logger.info("Building LaneGraph from %d raw road objects", len(road_network))
+        
+        valid_count = 0
         for road_id, data in road_network.items():
             nodes = data.get("edges")
-            if not nodes: continue
+            if not nodes:
+                continue
             
-            # Use metadata or defaults
-            l_count = data.get("lanesLeft")
-            r_count = data.get("lanesRight")
+            valid_count += 1
+            # Use metadata or defaults. Note: BeamNG metadata fields can be strings.
+            try:
+                l_count = int(data.get("lanesLeft")) if data.get("lanesLeft") is not None else 1
+            except (ValueError, TypeError):
+                l_count = 1
+                
+            try:
+                r_count = int(data.get("lanesRight")) if data.get("lanesRight") is not None else 1
+            except (ValueError, TypeError):
+                r_count = 1
             
             self.roads[road_id] = {
                 "lines": subdivide_road(nodes, l_count, r_count),
                 "is_one_way": data.get("oneWay", False),
-                "l_count": l_count if l_count is not None else 1,
-                "r_count": r_count if r_count is not None else 1
+                "l_count": l_count,
+                "r_count": r_count
             }
+        logger.info("LaneGraph built with %d valid road segments (others had no 'edges' data)", valid_count)
 
     def _fetch_lines_in_radius(self, ego_pos_2d: np.ndarray, radius: float) -> List[Dict[str, Any]]:
         nearby = []
@@ -70,14 +93,16 @@ class LaneGraph:
             if not lines or len(lines) == 0:
                 continue
             
-            first_line_points = np.array(lines[0]["points"], dtype=np.float32)
-            if first_line_points.size == 0:
+            # Use the first line (usually an edge) to check proximity.
+            # Check distance to ALL points in the line using NumPy for robustness.
+            points = np.array(lines[0]["points"], dtype=np.float32)
+            if points.size == 0:
                 continue
                 
-            road_start_2d = first_line_points[0][:2]
-            dist = np.linalg.norm(road_start_2d - ego_pos_2d)
+            points_2d = points[:, :2]
+            dists = np.linalg.norm(points_2d - ego_pos_2d, axis=1)
             
-            if dist < radius:
+            if np.any(dists < radius):
                 nearby.extend(lines)
         return nearby
 
@@ -92,8 +117,13 @@ class LaneGraph:
         search_radius = radius
         nearby = self._fetch_lines_in_radius(ego_pos_2d, search_radius)
         
+        import logging
+        logger = logging.getLogger(__name__)
+        logger.debug("Nearby roads search at %s (r=%0.1f): found %d lines", ego_pos_2d, search_radius, len(nearby))
+        
         # Throttling logic
         if search_radius >= 200.0 and len(nearby) > 500:
             nearby = self._fetch_lines_in_radius(ego_pos_2d, 100.0)
+            logger.debug("Throttled search (r=100.0): found %d lines", len(nearby))
                 
         return nearby

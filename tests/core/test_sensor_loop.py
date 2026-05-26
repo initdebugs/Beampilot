@@ -165,3 +165,26 @@ def test_sensor_loop_filters_nearby_roads():
                 assert p[0] < 200
     finally:
         loop.stop()
+
+
+def test_sensor_loop_throttles_road_updates():
+    from unittest.mock import MagicMock
+    from beampilot.core.sensor_loop import SensorLoop
+    from beampilot.core.state import BeamPilotState
+    
+    state = BeamPilotState()
+    loop = SensorLoop(FakeVehicle(), FakeLidar(), state, interval_s=0.01)
+    
+    # Mock the private method _update_nearby_roads
+    loop._update_nearby_roads = MagicMock()
+    
+    # Run _tick 25 times
+    for _ in range(25):
+        loop._tick()
+        
+    # Expected calls: 
+    # tick 0: yes (count=1)
+    # tick 10: yes (count=2)
+    # tick 20: yes (count=3)
+    # total = 3
+    assert loop._update_nearby_roads.call_count == 3

@@ -29,7 +29,13 @@ def test_subdivide_road_one_way():
     assert result[1]["type"] == "divider"
     assert result[2]["type"] == "edge"
 
-def test_subdivide_road_center_divider():
+def test_subdivide_road_string_counts():
+    """Verify that subdivide_road handles string-based lane counts from BeamNG metadata."""
+    nodes = [{"left": (0,0,0), "middle": (2,0,0), "right": (4,0,0)}]
+    # Simulate strings from JSON
+    result = subdivide_road(nodes, "1", "1")
+    assert len(result) == 3
+    assert result[1]["color"] == "#ffff00"  # Yellow divider correctly identified
     # Two-way road: 1 left, 1 right
     nodes = [{"left": (0, 0, 0), "right": (4, 0, 0)}]
     result = subdivide_road(nodes, 1, 1)
@@ -64,3 +70,26 @@ def test_subdivide_road_single_lane_legacy():
     assert result[0]["points"][0][0] == 0.0
     assert result[1]["points"][0][0] == 2.0
     assert result[2]["points"][0][0] == 4.0
+
+def test_lane_graph_filtering_long_road():
+    from beampilot.core.road_network import LaneGraph
+    lg = LaneGraph()
+    # A long road from (300, 0) to (-300, 0) passing through (0, 0)
+    # Ego at (0, 0). Start is 300m away.
+    road_network = {
+        "long_road": {
+            "edges": [
+                {"left": [300, -5, 0], "right": [300, 5, 0]},
+                {"left": [0, -5, 0], "right": [0, 5, 0]},
+                {"left": [-300, -5, 0], "right": [-300, 5, 0]}
+            ],
+            "lanesLeft": 1,
+            "lanesRight": 1
+        }
+    }
+    lg.build(road_network)
+    
+    # Ego at (0, 0), radius 200m
+    nearby = lg.get_nearby_polylines(np.array([0, 0, 0]), radius=200.0)
+    # Should be included because (0,0) is within 200m
+    assert len(nearby) == 3
